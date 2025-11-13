@@ -4,12 +4,84 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strings"
 	"syscall"
 
 	"github.com/vishvananda/netlink/nl"
 	"github.com/vishvananda/netns"
 	"golang.org/x/sys/unix"
 )
+
+// AddrString returns a more detailed string representation of addr
+//
+// Equivalent to: `ip addr show $addr
+func AddrString(addr *Addr) string {
+	if addr == nil {
+		return ""
+	}
+
+	// base from non-os specific
+	base := addr.String()
+	// add linux scope
+	scope := addrScope(addr)
+	// add linux flags
+	flags := addrFlags(addr)
+
+	return strings.TrimSpace(fmt.Sprintf("%s %s %s", base, scope, flags))
+}
+
+func addrScope(addr *Addr) string {
+	if addr == nil {
+		return ""
+	}
+
+	scopeTypes := map[int]string{
+		unix.RT_SCOPE_UNIVERSE: "Global",
+		unix.RT_SCOPE_SITE:     "Site",
+		unix.RT_SCOPE_LINK:     "Link",
+		unix.RT_SCOPE_HOST:     "Host",
+		unix.RT_SCOPE_NOWHERE:  "Nowhere",
+	}
+
+	scopeStr := scopeTypes[addr.Scope]
+
+	// if the scope is unknown we add it as a string
+	if scopeStr == "" {
+		scopeStr = fmt.Sprintf("%d", addr.Scope)
+	}
+
+	return fmt.Sprintf("scope %s", scopeStr)
+}
+
+func addrFlags(addr *Addr) string {
+	if addr == nil {
+		return ""
+	}
+
+	flagsStr := strings.Builder{}
+	flagTypes := map[int]string{
+		unix.IFA_F_SECONDARY:      "Secondary",
+		unix.IFA_F_NODAD:          "Nodad",
+		unix.IFA_F_HOMEADDRESS:    "Home",
+		unix.IFA_F_DEPRECATED:     "Deprecated",
+		unix.IFA_F_OPTIMISTIC:     "Optimistic",
+		unix.IFA_F_DADFAILED:      "Dadfailed",
+		unix.IFA_F_TENTATIVE:      "Tentative",
+		unix.IFA_F_PERMANENT:      "Permanent",
+		unix.IFA_F_MANAGETEMPADDR: "Managetempaddr",
+		unix.IFA_F_NOPREFIXROUTE:  "Noprefixroute",
+		unix.IFA_F_MCAUTOJOIN:     "Mcautojoin",
+		unix.IFA_F_STABLE_PRIVACY: "Stable_privacy",
+	}
+
+	for flag, name := range flagTypes {
+		if addr.Flags&flag != 0 {
+			flagsStr.WriteString(name + " ")
+		}
+	}
+
+	return strings.TrimSpace(flagsStr.String())
+}
 
 // AddrAdd will add an IP address to a link device.
 //
